@@ -76,9 +76,13 @@ export async function onRequestGet({ request, env, waitUntil }) {
         cells = cells.filter((c) => dug.has(c));   // jamais de réponse pour une case non fouillée
       }
     }
-    if (!closed && cells.includes(b.treasure)) {   // le trésor vient d'être fouillé : croupier tout de suite
-      const p = kickCroupier(env, grid); if (waitUntil) waitUntil(p); else await p;
+    let kick = !closed && cells.includes(b.treasure);   // le trésor vient d'être fouillé : croupier tout de suite
+    if (closed) {   // carte terminée mais pas encore de suivante : le croupier doit l'ouvrir
+      let st = await view(env, 'getState', []).catch(() => null);
+      if (typeof st === 'string') { try { st = JSON.parse(st); } catch { st = null; } }
+      if (st && Number(st.cur) === grid) kick = true;
     }
+    if (kick) { const p = kickCroupier(env, grid); if (waitUntil) waitUntil(p); else await p; }
     return reply(200, { grid, root: b.root, closed, answers: cells.map((c) => b.answer(c)), treasure: closed ? b.treasure : undefined });
   } catch (e) {
     return reply(502, { error: String(e && e.message ? e.message : e) });
