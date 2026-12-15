@@ -73,6 +73,7 @@ const CFG = {
   signerSeed: (process.env.SIGNER_SEED || '').trim(),   // graine 32 octets (hexa) du compte qui paie le gas
   chainSeed: (process.env.CHAIN_SEED || '').trim(),     // 1er élément de la chaîne de secrets (hexa)
   maxRunMs: Number(process.env.MAX_RUN_MS || 9 * 60000), // durée max d'un passage "once"
+  listPar: Math.max(1, Number(process.env.LIST_PAR || 6)),   // Airdrop : lectures en parallèle pour la liste de la semaine
 };
 const LABEL = CFG.name || ('croupier-' + CFG.role);
 
@@ -357,7 +358,11 @@ async function airdropRound(id, now, values) {
     if (CFG.role !== 'owner') return;
     // Adresses séparées par des virgules : ancien + nouveau contrat (semaine de migration).
     const many = (x) => String(x || '').split(',').map((a) => a.trim()).filter(Boolean).map(toHex);
-    const wk = await buildWeek({ view: viewAt, loto: many(CFG.loto), raffle: many(CFG.raffle), treasure: many(CFG.treasure), fromTs: st.lastTs, toTs: r.drawTs, now });
+    let nRead = 0; const tList = Date.now();
+    const viewCount = (c, m, a) => { if (++nRead % 500 === 0) log(`Airdrop ${id} : liste en cours, ${nRead} lectures, ${Math.round((Date.now() - tList) / 1000)} s`); return viewAt(c, m, a); };
+    log(`Airdrop ${id} : calcul de la liste de la semaine (${CFG.listPar} lectures en parallèle)`);
+    const wk = await buildWeek({ view: viewCount, loto: many(CFG.loto), raffle: many(CFG.raffle), treasure: many(CFG.treasure), fromTs: st.lastTs, toTs: r.drawTs, now, par: CFG.listPar });
+    log(`Airdrop ${id} : liste calculée en ${Math.round((Date.now() - tList) / 1000)} s (${nRead} lectures)`);
     if (!wk.ready) {
       log(`Airdrop ${id} : en attente des jeux (${wk.waiting.join(', ')})`);
       if (late > 90 * 60000) await alert(`⏰ Airdrop ${id} : toujours en attente de ${wk.waiting.join(', ')}.`, 'wait' + id, 60 * 60000);

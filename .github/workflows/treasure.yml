@@ -1,0 +1,44 @@
+# Croupier d'ASE Treasure : ouvre les grilles, envoie la preuve du trésor, rembourse.
+# Workflow à part : aucune autre tâche ne peut le retarder. Réveillé par le site (dès qu'une grille se termine)
+# et par un réveil Cloudflare toutes les minutes ; le cron GitHub ne sert que de filet de sécurité.
+name: Croupier ASE Treasure
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: treasure
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  treasure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      RPC_URL: ${{ vars.RPC_URL || 'https://testnet.asentum.com' }}
+      TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      ENV_FILE: /nonexistent
+      MAX_RUN_MS: '240000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer
+        run: npm install --prefix croupier --no-audit --no-fund
+      - name: Treasure
+        timeout-minutes: 4
+        env:
+          ROLE: owner
+          GAME: treasure
+          CROUPIER_NAME: treasure-github
+          CONTRACT: ${{ vars.TREASURE_CONTRACT }}
+          SIGNER_SEED: ${{ secrets.OWNER_SIGNER_SEED }}
+          TREASURE_SEED: ${{ secrets.TREASURE_SEED }}
+        run: node croupier/croupier.mjs once

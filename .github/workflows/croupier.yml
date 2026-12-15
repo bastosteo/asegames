@@ -1,4 +1,5 @@
-# Croupiers d'ASE Loto, exécutés gratuitement par GitHub toutes les 10 minutes.
+# Croupiers d'ASE Loto et ASE Raffle, exécutés gratuitement par GitHub (réveillés par le site et toutes les 10 minutes).
+# ASE Treasure a son workflow (treasure.yml) et ASE Airdrop aussi (airdrop.yml) : un jeu lent ne bloque plus les autres.
 # Chaque passage : owner (fermeture, secret owner), collaborateur (secret collab),
 # puis owner encore (comptage, tirage, paiements). S'il n'y a rien à faire, il s'arrête en ~20 s.
 # Les secrets (graines) sont rangés dans Settings → Secrets and variables → Actions, jamais dans le code.
@@ -19,7 +20,7 @@ permissions:
 jobs:
   croupiers:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     env:
       CONTRACT: ${{ vars.CONTRACT || 'ase1hcfm75h4wnwrxma6juwjw4tm8wzcwqs9saaqfr' }}
       RPC_URL: ${{ vars.RPC_URL || 'https://testnet.asentum.com' }}
@@ -75,44 +76,4 @@ jobs:
           CONTRACT: ${{ vars.RAFFLE_CONTRACT }}
           SIGNER_SEED: ${{ secrets.COLLAB_SIGNER_SEED }}
           CHAIN_SEED: ${{ secrets.RAFFLE_COLLAB_CHAIN_SEED }}
-        run: node croupier/croupier.mjs once
-      # ---- ASE Treasure : ouvre les grilles, envoie la preuve du trésor, rembourse ----
-      # (les réponses aux fouilles, elles, sont données tout de suite par le site : /api/treasure)
-      - name: Treasure
-        if: ${{ !cancelled() && vars.TREASURE_CONTRACT != '' }}
-        env:
-          ROLE: owner
-          GAME: treasure
-          CROUPIER_NAME: treasure-github
-          CONTRACT: ${{ vars.TREASURE_CONTRACT }}
-          SIGNER_SEED: ${{ secrets.OWNER_SIGNER_SEED }}
-          TREASURE_SEED: ${{ secrets.TREASURE_SEED }}
-        run: node croupier/croupier.mjs once
-      # ---- ASE Airdrop (tirage hebdomadaire des frais), une fois installé (variable AIRDROP_CONTRACT) ----
-      - name: Airdrop owner (liste + secret owner)
-        if: ${{ !cancelled() && vars.AIRDROP_CONTRACT != '' }}
-        env:
-          ROLE: owner
-          GAME: airdrop
-          CROUPIER_NAME: airdrop-owner-github
-          CONTRACT: ${{ vars.AIRDROP_CONTRACT }}
-          LOTO_CONTRACT: ${{ vars.CONTRACT }},${{ vars.OLD_LOTO }}
-          RAFFLE_CONTRACT: ${{ vars.RAFFLE_CONTRACT }},${{ vars.OLD_RAFFLE }}
-          TREASURE_CONTRACT: ${{ vars.TREASURE_CONTRACT }},${{ vars.OLD_TREASURE }}
-          SIGNER_SEED: ${{ secrets.OWNER_SIGNER_SEED }}
-          CHAIN_SEED: ${{ secrets.AIRDROP_OWNER_CHAIN_SEED }}
-        run: node croupier/croupier.mjs once
-      - name: Airdrop collaborateur
-        if: ${{ !cancelled() && vars.AIRDROP_CONTRACT != '' }}
-        env:
-          ROLE: collab
-          GAME: airdrop
-          AIRDROP_HOLD_MIN: '60'
-          CROUPIER_NAME: airdrop-collab-github
-          CONTRACT: ${{ vars.AIRDROP_CONTRACT }}
-          LOTO_CONTRACT: ${{ vars.CONTRACT }},${{ vars.OLD_LOTO }}
-          RAFFLE_CONTRACT: ${{ vars.RAFFLE_CONTRACT }},${{ vars.OLD_RAFFLE }}
-          TREASURE_CONTRACT: ${{ vars.TREASURE_CONTRACT }},${{ vars.OLD_TREASURE }}
-          SIGNER_SEED: ${{ secrets.COLLAB_SIGNER_SEED }}
-          CHAIN_SEED: ${{ secrets.AIRDROP_COLLAB_CHAIN_SEED }}
         run: node croupier/croupier.mjs once

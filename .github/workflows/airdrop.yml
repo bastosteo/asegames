@@ -1,0 +1,63 @@
+# Croupiers d'ASE Airdrop : liste de la semaine, puis secrets owner et collaborateur.
+# Workflow à part : le calcul de la liste (lecture de toutes les grilles de la semaine) peut durer
+# plusieurs minutes, il ne retarde plus ni le Treasure ni le Loto.
+name: Croupiers ASE Airdrop
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: airdrop
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  airdrop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    if: ${{ vars.AIRDROP_CONTRACT != '' }}
+    env:
+      RPC_URL: ${{ vars.RPC_URL || 'https://testnet.asentum.com' }}
+      TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      ENV_FILE: /nonexistent
+      MAX_RUN_MS: '480000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer
+        run: npm install --prefix croupier --no-audit --no-fund
+      - name: Airdrop owner (liste + secret owner)
+        timeout-minutes: 32
+        env:
+          ROLE: owner
+          GAME: airdrop
+          CROUPIER_NAME: airdrop-owner-github
+          CONTRACT: ${{ vars.AIRDROP_CONTRACT }}
+          LOTO_CONTRACT: ${{ vars.CONTRACT }},${{ vars.OLD_LOTO }}
+          RAFFLE_CONTRACT: ${{ vars.RAFFLE_CONTRACT }},${{ vars.OLD_RAFFLE }}
+          TREASURE_CONTRACT: ${{ vars.TREASURE_CONTRACT }},${{ vars.OLD_TREASURE }}
+          SIGNER_SEED: ${{ secrets.OWNER_SIGNER_SEED }}
+          CHAIN_SEED: ${{ secrets.AIRDROP_OWNER_CHAIN_SEED }}
+        run: node croupier/croupier.mjs once
+      - name: Airdrop collaborateur
+        if: ${{ !cancelled() }}
+        timeout-minutes: 14
+        env:
+          ROLE: collab
+          GAME: airdrop
+          AIRDROP_HOLD_MIN: '60'
+          CROUPIER_NAME: airdrop-collab-github
+          CONTRACT: ${{ vars.AIRDROP_CONTRACT }}
+          LOTO_CONTRACT: ${{ vars.CONTRACT }},${{ vars.OLD_LOTO }}
+          RAFFLE_CONTRACT: ${{ vars.RAFFLE_CONTRACT }},${{ vars.OLD_RAFFLE }}
+          TREASURE_CONTRACT: ${{ vars.TREASURE_CONTRACT }},${{ vars.OLD_TREASURE }}
+          SIGNER_SEED: ${{ secrets.COLLAB_SIGNER_SEED }}
+          CHAIN_SEED: ${{ secrets.AIRDROP_COLLAB_CHAIN_SEED }}
+        run: node croupier/croupier.mjs once

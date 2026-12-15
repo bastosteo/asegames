@@ -26,14 +26,31 @@ const kicked = new Map();   // grille → heure du dernier lancement du croupier
 async function kickCroupier(env, grid) {
   if (!env.GH_TOKEN || !env.GH_REPO) return;
   const last = kicked.get(grid) || 0;
-  if (Date.now() - last < 4 * 60000) return;   // au plus une fois toutes les 4 minutes par grille
+  if (Date.now() - last < 90 * 1000) return;   // au plus une fois toutes les 90 secondes par grille
   kicked.set(grid, Date.now());
-  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${env.GH_WORKFLOW || 'croupier.yml'}/dispatches`, {
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${env.GH_WORKFLOW || 'treasure.yml'}/dispatches`, {
     method: 'POST',
     headers: { authorization: `Bearer ${env.GH_TOKEN}`, accept: 'application/vnd.github+json', 'user-agent': 'asevegas-treasure', 'x-github-api-version': '2022-11-28' },
     body: JSON.stringify({ ref: env.GH_BRANCH || 'main' }),
   }).catch((e) => ({ status: 0, text: async () => String(e) }));
   if (r.status !== 204) console.log('GitHub a répondu', r.status, await r.text());
+}
+// Les autres croupiers (Loto et Raffle : croupier.yml ; Airdrop : airdrop.yml) ont chacun leur workflow.
+// Le site les réveille aussi, au plus une fois toutes les 4 minutes, pour ne plus dépendre du cron de GitHub.
+let lastOthers = 0;
+async function kickOthers(env) {
+  if (!env.GH_TOKEN || !env.GH_REPO || env.GH_WORKFLOW) return;   // GH_WORKFLOW défini = site de test : on n'y touche pas
+  if (Date.now() - lastOthers < 4 * 60000) return;
+  lastOthers = Date.now();
+  const list = String(env.GH_WORKFLOWS_OTHER || 'croupier.yml,airdrop.yml').split(',').map((s) => s.trim()).filter(Boolean);
+  await Promise.all(list.map(async (wf) => {
+    const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${wf}/dispatches`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.GH_TOKEN}`, accept: 'application/vnd.github+json', 'user-agent': 'asevegas-treasure', 'x-github-api-version': '2022-11-28' },
+      body: JSON.stringify({ ref: env.GH_BRANCH || 'main' }),
+    }).catch((e) => ({ status: 0, text: async () => String(e) }));
+    if (r.status !== 204) console.log('GitHub a répondu', wf, r.status, await r.text());
+  }));
 }
 function reply(status, obj) {
   return new Response(JSON.stringify(obj), {
@@ -83,6 +100,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
       if (st && Number(st.cur) === grid) kick = true;
     }
     if (kick) { const p = kickCroupier(env, grid); if (waitUntil) waitUntil(p); else await p; }
+    { const p2 = kickOthers(env); if (waitUntil) waitUntil(p2); else await p2; }
     return reply(200, { grid, root: b.root, closed, answers: cells.map((c) => b.answer(c)), treasure: closed ? b.treasure : undefined });
   } catch (e) {
     return reply(502, { error: String(e && e.message ? e.message : e) });
