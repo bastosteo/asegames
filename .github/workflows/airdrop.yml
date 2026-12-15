@@ -18,7 +18,7 @@ permissions:
 jobs:
   airdrop:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 70
     if: ${{ vars.AIRDROP_CONTRACT != '' }}
     env:
       RPC_URL: ${{ vars.RPC_URL || 'https://testnet.asentum.com' }}
@@ -34,7 +34,7 @@ jobs:
       - name: Installer
         run: npm install --prefix croupier --no-audit --no-fund
       - name: Airdrop owner (liste + secret owner)
-        timeout-minutes: 32
+        timeout-minutes: 50
         env:
           ROLE: owner
           GAME: airdrop
