@@ -42,7 +42,7 @@ async function kickOthers(env) {
   if (!env.GH_TOKEN || !env.GH_REPO || env.GH_WORKFLOW) return;   // GH_WORKFLOW défini = site de test : on n'y touche pas
   if (Date.now() - lastOthers < 4 * 60000) return;
   lastOthers = Date.now();
-  const list = String(env.GH_WORKFLOWS_OTHER || 'croupier.yml,airdrop.yml').split(',').map((s) => s.trim()).filter(Boolean);
+  const list = String(env.GH_WORKFLOWS_OTHER || 'croupier.yml,airdrop.yml,veille-treasure.yml').split(',').map((s) => s.trim()).filter(Boolean);
   await Promise.all(list.map(async (wf) => {
     const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${wf}/dispatches`, {
       method: 'POST',

@@ -1,0 +1,32 @@
+# Veille ASE Treasure : alerte Telegram si aucune nouvelle carte n'est ouverte 10 minutes après la fin de la précédente.
+# Lecture seule : aucune transaction, aucune graine. Réveillée par le site (toutes les 4 min au plus) et par le cron GitHub.
+name: Veille ASE Treasure
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: veille-treasure
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Veille Treasure
+        env:
+          TREASURE_CONTRACT: ${{ vars.TREASURE_CONTRACT }}
+          RPC_URL: ${{ vars.RPC_URL || 'https://testnet.asentum.com' }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node croupier/veille-treasure.mjs
