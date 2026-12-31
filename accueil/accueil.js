@@ -6,7 +6,6 @@ import TREASURE from './treasure/js/config.js';
 import { Rpc } from './loto/js/chain.js';
 import { fmtAse } from './loto/js/lotomath.js';
 import { startVegas } from './vegas.js';
-import { buildWeek } from './airdrop/js/liste.mjs';
 startVegas({ walletButton: true });
 
 const $ = (s) => document.querySelector(s);
@@ -85,13 +84,11 @@ async function loadDrop() {
     tickDrop();
     const res = Number(dinfo.drawTs) + (DROP.RESULT_DELAY_MIN || 0) * 60000;
     $('#dropTime').textContent = `${utcWeekday(res)} at ${utcTime(res)}`;
-    const prev = dinfo.round > 1 ? await rpc.view(DROP.CONTRACT, 'getRound', [dinfo.round - 1]) : null;
-    // Semaine des tickets : de la tombola du dimanche à la suivante (24 h avant chaque Airdrop du lundi)
-    const f0 = prev && prev.status !== 'cancelled' ? Number(prev.drawTs) : Number(dinfo.fromTs);
-    // Montant exact : 7,5 % de chaque achat de la semaine, déjà versés au contrat Airdrop.
-    const both = (x, y) => [x, y].flatMap((v) => String(v || '').split(',')).map((v) => v.trim()).filter(Boolean);   // ancien(s) contrat(s) : liste séparée par des virgules
-    const wk = await buildWeek({ view: (c, m, a) => rpc.view(c, m, a), loto: both(CONFIG.CONTRACT, DROP.OLD_LOTO), raffle: both(RAFFLE.CONTRACT, DROP.OLD_RAFFLE), treasure: both(TREASURE.CONTRACT, DROP.OLD_TREASURE), fromTs: f0, toTs: dinfo.drawTs, now: dinfo.now });
-    $('#dropPot').textContent = fmtAse(BigInt(wk.pot) + BigInt(dinfo.carry), 2) + ' ASE';
+    // Cagnotte = solde du contrat Airdrop (les 7,5 % de chaque achat y sont versés au moment de l'achat,
+    // + le report) moins les prix pas encore envoyés. 1 lecture au lieu de relire toute la semaine
+    // (toutes les grilles du trésor et tous les tickets) dans le navigateur de chaque visiteur.
+    const pot = (await rpc.balance(DROP.CONTRACT)) - BigInt(dinfo.owed || 0);
+    $('#dropPot').textContent = fmtAse(pot > 0n ? pot : 0n, 2) + ' ASE';
   } catch { $('#dropPot').textContent = '–'; }
 }
 function tickDrop() {
