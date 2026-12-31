@@ -519,5 +519,5 @@ function renderAll() { renderWallet(); renderHero(); tickCountdown(); renderBuy(
   $('#rpcLabel').textContent = S.rpc.url;
   renderBuy();
   await refresh();
-  setInterval(refresh, S.demo ? 4000 : 20000);
+  setInterval(() => { if (!document.hidden) refresh(); }, S.demo ? 4000 : 30000);
 })();
