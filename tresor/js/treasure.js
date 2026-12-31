@@ -388,5 +388,5 @@ function renderAll() { renderWallet(); renderHero(); renderMap(); renderMine(); 
   if (!S.demo) link.href = `${CONFIG.EXPLORER}/address/${L.toAse1(S.contract)}`;
   $('#rpcLabel').textContent = S.rpc.url;
   await refresh();
-  setInterval(refresh, S.demo ? 3000 : 8000);
+  setInterval(() => { if (!document.hidden) refresh(); }, S.demo ? 3000 : 15000);
 })();
