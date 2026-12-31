@@ -114,6 +114,22 @@ async function entriesOf(r) {
   for (let j = 0; j < r.chunks; j++) out.push(...(await view('getEntries', [r.id, j])));
   return out;
 }
+// Semaine déjà calculée une fois pour tout le monde (action GitHub « Instantané », toutes les 10 min) :
+// évite de relire toute la semaine sur la chaîne dans chaque navigateur. Si l'instantané manque, a plus
+// de 30 min ou ne correspond pas à cette semaine, on fait le calcul complet comme avant.
+const SNAP_URL = 'https://raw.githubusercontent.com/bastosteo/asegames/donnees/instantane/semaine.json';
+async function snapshotWeek(from, info) {
+  try {
+    const r = await fetch(SNAP_URL, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (!j || !j.week || String(j.toTs) !== String(info.drawTs) || String(j.fromTs) !== String(from) || !(Date.now() - Number(j.made) < 30 * 60000)) return null;
+    const w = j.week;
+    // Cagnotte exacte et à jour : solde du contrat Airdrop − prix pas encore versés − report.
+    try { const p = (await S.rpc.balance(S.contract)) - BigInt(info.owed || 0) - BigInt(info.carry || 0); if (p >= 0n) w.pot = p.toString(); } catch {}
+    return w;
+  } catch { return null; }
+}
 let refreshing = false;
 async function refresh() {
   if (refreshing) return;          // une lecture complète peut prendre plus de 30 s : pas de lectures en double
@@ -130,7 +146,7 @@ async function refresh() {
     const prev = S.rounds.get(info.round - 1);
     const from = prev && prev.status !== 'cancelled' ? prev.drawTs : info.fromTs;
     // Estimation (*) : on compte aussi les tickets des tirages pas encore faits.
-    S.week = await buildWeek({ view: viewAt, loto: S.loto, raffle: S.raffle, treasure: S.treasure, fromTs: from, toTs: info.drawTs, now: Number(info.now), par: 3 });
+    S.week = (await snapshotWeek(from, info)) || await buildWeek({ view: viewAt, loto: S.loto, raffle: S.raffle, treasure: S.treasure, fromTs: from, toTs: info.drawTs, now: Number(info.now), par: 3 });
     renderAll();
   } catch (e) { console.error(e); toast('Could not read the chain: ' + cleanError(e), 'err', 8000); }
   finally { refreshing = false; }
