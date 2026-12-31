@@ -366,5 +366,9 @@ async function restoreWallet() {
   link.href = `${CONFIG.EXPLORER}/address/${L.toAse1(S.contract)}`;
   if (!S.me) { const a = await restoreWallet(); if (a) { S.me = a; $('#addr').value = L.toAse1(a); } }
   await refresh();
-  setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+  // Toutes les 5 min (onglet visible seulement), + dès qu'on revient sur l'onglet si la dernière lecture a plus de 5 min.
+  let lastRefresh = Date.now();
+  const maybeRefresh = () => { if (!document.hidden && Date.now() - lastRefresh >= 290000) { lastRefresh = Date.now(); refresh(); } };
+  setInterval(maybeRefresh, 300000);
+  document.addEventListener('visibilitychange', maybeRefresh);
 })();
