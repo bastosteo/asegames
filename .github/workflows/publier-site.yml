@@ -64,8 +64,14 @@ jobs:
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "Secret CLOUDFLARE_API_TOKEN manquant"; exit 1; }
           api() { curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/$1"; }
-          ACC=$(api accounts | jq -r '.result[0].id')
-          LIGNE=$(api "accounts/$ACC/pages/projects" | jq -r '.result[] | select(any(.domains[]?; . == "asevegas.com" or . == "www.asevegas.com")) | "\(.name) \(.production_branch // "main")"' | head -1)
+          ACC=9dd1216e11c3d5af73d00b231e628409
+          LIGNE=$(api "accounts/$ACC/pages/projects" | jq -r '.result[] | select(any(.domains[]?; . == "asevegas.com" or . == "www.asevegas.com")) | "\(.name) \(.production_branch // "main")"' | head -1 || true)
+          if [ -z "$LIGNE" ]; then
+            for n in asevegas asegame; do
+              LIGNE=$(api "accounts/$ACC/pages/projects/$n" | jq -r '.result | "\(.name) \(.production_branch // "main")"' 2>/dev/null || true)
+              [ -n "$LIGNE" ] && break
+            done
+          fi
           PROJ=${LIGNE%% *}; BR=${LIGNE#* }
           test -n "$PROJ" || { echo "Projet Pages de asevegas.com introuvable"; exit 1; }
           echo "Projet : $PROJ (branche $BR)"
