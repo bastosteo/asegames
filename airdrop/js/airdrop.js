@@ -366,5 +366,5 @@ async function restoreWallet() {
   link.href = `${CONFIG.EXPLORER}/address/${L.toAse1(S.contract)}`;
   if (!S.me) { const a = await restoreWallet(); if (a) { S.me = a; $('#addr').value = L.toAse1(a); } }
   await refresh();
-  setInterval(refresh, 30000);
+  setInterval(() => { if (!document.hidden) refresh(); }, 60000);
 })();
