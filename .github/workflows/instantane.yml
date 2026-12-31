@@ -1,0 +1,52 @@
+name: Instantané de la semaine Airdrop
+
+# Toutes les 10 min : calcule une fois la semaine ASE Airdrop (joueurs, chances, cagnotte)
+# et la range dans la branche "donnees" (instantane/semaine.json). La page Airdrop du site
+# la lit au lieu de relire toute la semaine sur la chaîne dans le navigateur de chaque visiteur.
+on:
+  schedule:
+    - cron: '3-59/10 * * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: instantane
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  instantane:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reprendre le cache précédent
+        run: |
+          mkdir -p sortie
+          if git fetch --depth 1 origin donnees 2>/dev/null; then
+            git show FETCH_HEAD:instantane/cache.json > sortie/cache.json 2>/dev/null || rm -f sortie/cache.json
+          fi
+
+      - name: Adresses des contrats du site en ligne
+        run: |
+          mkdir -p cfg
+          for p in loto raffle treasure airdrop; do
+            curl -fsSL "https://asevegas.com/$p/js/config.js" -o "cfg/$p.mjs"
+            head -c 300 "cfg/$p.mjs" | grep -q 'export default' || { echo "config $p illisible"; exit 1; }
+          done
+
+      - name: Calculer la semaine
+        run: node outils/instantane-semaine.mjs cfg sortie
+
+      - name: Publier dans la branche donnees
+        run: |
+          cd sortie
+          mkdir -p instantane && mv semaine.json cache.json instantane/
+          git init -q -b donnees
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add instantane
+          git commit -qm "Instantané de la semaine Airdrop"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" donnees
