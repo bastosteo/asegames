@@ -43,7 +43,7 @@ function tick() {
 }
 load();
 setInterval(tick, 1000);
-setInterval(load, 30000);
+setInterval(() => { if (!document.hidden) load(); }, 60000);
 
 // ASE Raffle : cagnotte et compte à rebours
 let rinfo = null, roff = 0;
@@ -72,7 +72,7 @@ function tickRaffle() {
 }
 loadRaffle();
 setInterval(tickRaffle, 1000);
-setInterval(loadRaffle, 60000);
+setInterval(() => { if (!document.hidden) loadRaffle(); }, 120000);
 
 // ASE Airdrop : frais de la semaine déjà reçus (+ report) et compte à rebours
 let dinfo = null, doff = 0;
@@ -103,7 +103,7 @@ function tickDrop() {
 }
 loadDrop();
 setInterval(tickDrop, 1000);
-setInterval(loadDrop, 60000);
+setInterval(() => { if (!document.hidden) loadDrop(); }, 300000);
 
 // ASE Treasure : trésor en cours
 async function loadTreasure() {
@@ -117,7 +117,7 @@ async function loadTreasure() {
   } catch { $('#treasurePot').textContent = '–'; }
 }
 loadTreasure();
-setInterval(loadTreasure, 30000);
+setInterval(() => { if (!document.hidden) loadTreasure(); }, 60000);
 
 // Bandeau « prizes to claim » : rempli par le module commun (vegas.js)
 document.addEventListener('asevegas:wins', (e) => {

@@ -55,6 +55,11 @@ async function restore() {
 
 // ------------------------------------------------------------- gains à réclamer
 async function loadWins() {
+  if (V.loadingWins) return;   // un scan à la fois
+  V.loadingWins = true;
+  try { await scanWins(); } finally { V.loadingWins = false; V.lastWins = Date.now(); }
+}
+async function scanWins() {
   const me = V.wallet && V.wallet.address;
   const wins = [];
   if (me) {
@@ -65,9 +70,22 @@ async function loadWins() {
       try {
         const st = await view(LC, 'getState', []);
         for (let id = st.cur; id >= Math.max(1, st.cur - 14); id--) {
+          // Tirage terminé déjà scanné pour ce wallet (mémoire du navigateur) : on ne revérifie que ses gains
+          // pas encore réclamés, sans relire tous les tickets (économie d'appels RPC).
+          const ck = 'vw1:' + me + ':' + LC + ':' + id, cached = store.get(ck, null);
+          if (Array.isArray(cached)) {
+            const left = [];
+            for (const w of cached) {
+              const [p] = await view(LC, 'getPurchases', [id, w.a[1], 1]);
+              if (p && !p.paid) { wins.push(w); left.push(w); }
+            }
+            if (left.length !== cached.length) store.set(ck, left);
+            continue;
+          }
           const r = await view(LC, 'getRound', [id]);
           if (!r || !r.buys || (r.status !== 'done' && r.status !== 'cancelled')) continue;
           if (r.status === 'done' && Date.now() < Number(r.drawTs)) continue;   // dévoilé à l'heure du tirage
+          const n0 = wins.length;
           for (let k = 0; k < r.buys; k += 400) {
             for (const p of await view(LC, 'getPurchases', [id, k, Math.min(400, r.buys - k)])) {
               if (p.b !== me || p.paid) continue;
@@ -75,6 +93,7 @@ async function loadWins() {
               if (r.status === 'cancelled') wins.push({ game: 'Loto', label: `Refund, draw #${id}${old}`, amount: (BigInt(r.price) * BigInt(p.g.length)).toString(), c: LC, m: 'settle', a: [id, p.idx, 1] });
             }
           }
+          store.set(ck, wins.slice(n0));   // tirage terminé : plus besoin de relire ses tickets
         }
       } catch (e) { console.warn('loto', e); }
     }
@@ -84,9 +103,20 @@ async function loadWins() {
       try {
         const st = await view(RC, 'getState', []);
         for (let id = st.cur; id >= Math.max(1, st.cur - 8); id--) {
+          const ck = 'vr1:' + me + ':' + RC + ':' + id, cached = store.get(ck, null);
+          if (Array.isArray(cached) && !cached.length) continue;   // déjà scanné : rien pour ce wallet
           const r = await view(RC, 'getRound', [id]);
           if (!r) continue;
           if (r.status === 'done' && Date.now() < Number(r.drawTs)) continue;   // dévoilé à l'heure du tirage
+          if (Array.isArray(cached)) {   // déjà scanné : on ne garde que les gains pas encore réclamés
+            const left = [];
+            for (const w of cached) {
+              if (w.m === 'claim' ? !r.claimed[w.a[1]] : !((await view(RC, 'getPurchases', [id, w.a[1], 1]))[0] || {}).paid) { wins.push(w); left.push(w); }
+            }
+            if (left.length !== cached.length) store.set(ck, left);
+            continue;
+          }
+          const n0 = wins.length;
           if (r.status === 'done' && typeof r.win[0] === 'number') {   // tombola v4 : tickets gagnants → achats
             if (r.claimed.every(Boolean)) continue;
             const ps = [];
@@ -99,6 +129,7 @@ async function loadWins() {
           if (r.status === 'cancelled' && r.buys) for (const p of await view(RC, 'getPurchases', [id, 0, Math.min(400, r.buys)])) {
             if (p.b === me && !p.paid) wins.push({ game: 'Raffle', label: `Refund, raffle #${id}${old}`, amount: (BigInt(r.price) * BigInt(p.n)).toString(), c: RC, m: 'settle', a: [id, p.idx, 1] });
           }
+          if (r.status === 'done' || r.status === 'cancelled') store.set(ck, wins.slice(n0));   // tirage terminé : mémorisé
         }
       } catch (e) { console.warn('raffle', e); }
     }
@@ -240,7 +271,8 @@ export function startVegas({ walletButton = false } = {}) {
   restore();
   // Le wallet a changé sur cette page ou un autre onglet : on relit
   setInterval(restore, 3000);
-  setInterval(loadWins, 60000);
+  setInterval(() => { if (!document.hidden) loadWins(); }, 300000);   // toutes les 5 min, onglet visible seulement
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (V.lastWins || 0) > 300000) loadWins(); });
   document.addEventListener('asevegas:refresh-wins', loadWins);
 }
 export const myWins = () => ({ wins: V.wins, total: total(), wallet: V.wallet });
