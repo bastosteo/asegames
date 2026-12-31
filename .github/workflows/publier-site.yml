@@ -1,0 +1,72 @@
+name: Publier le site (Cloudflare Pages)
+
+# Lancement à la main uniquement (onglet Actions > "Publier le site" > Run workflow).
+# Assemble asevegas.com comme outils/assembler-asegame.sh, garde les adresses de
+# contrats du site en ligne, vérifie ce qui change, puis publie sur Cloudflare Pages.
+# Besoin d'un seul secret : CLOUDFLARE_API_TOKEN (droit "Cloudflare Pages : Edit").
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Publier même si d'autres fichiers que ceux prévus ont changé"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assembler le site
+        run: bash outils/assembler-asegame.sh > /dev/null
+
+      - name: Garder les adresses de contrats du site en ligne
+        run: |
+          for f in $(cd asegame && find . -name config.js | sed 's|^\./||'); do
+            if curl -fsSL "https://asevegas.com/$f" -o /tmp/live.js && ! head -c 300 /tmp/live.js | grep -qi '<!doctype\|<html'; then
+              cp /tmp/live.js "asegame/$f"; echo "config en ligne gardée : $f"
+            else
+              echo "pas de config en ligne pour $f (celle du dépôt est gardée)"
+            fi
+          done
+
+      - name: Comparer avec le site en ligne
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          prevus=" vegas.js accueil.js loto/js/app.js raffle/js/raffle.js treasure/js/treasure.js airdrop/js/airdrop.js "
+          autres=0
+          cd asegame
+          for f in $(find . -type f | sed 's|^\./||' | sort); do
+            curl -fsSL "https://asevegas.com/$f" -o /tmp/live 2>/dev/null || : > /tmp/live
+            if ! cmp -s "$f" /tmp/live; then
+              case "$prevus" in
+                *" $f "*) echo "prévu : $f" ;;
+                *) echo "AUTRE : $f"; autres=$((autres+1)) ;;
+              esac
+            fi
+          done
+          echo "$autres autre(s) fichier(s) différent(s) du site en ligne"
+          if [ "$autres" -gt 0 ] && [ "$FORCE" != "true" ]; then
+            echo "Arrêt par sécurité : vérifier la liste ci-dessus, puis relancer avec force"
+            exit 1
+          fi
+
+      - name: Publier sur Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Secret CLOUDFLARE_API_TOKEN manquant"; exit 1; }
+          api() { curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/$1"; }
+          ACC=$(api accounts | jq -r '.result[0].id')
+          LIGNE=$(api "accounts/$ACC/pages/projects" | jq -r '.result[] | select(any(.domains[]?; . == "asevegas.com" or . == "www.asevegas.com")) | "\(.name) \(.production_branch // "main")"' | head -1)
+          PROJ=${LIGNE%% *}; BR=${LIGNE#* }
+          test -n "$PROJ" || { echo "Projet Pages de asevegas.com introuvable"; exit 1; }
+          echo "Projet : $PROJ (branche $BR)"
+          CLOUDFLARE_ACCOUNT_ID=$ACC npx -y wrangler@3 pages deploy asegame --project-name "$PROJ" --branch "$BR" --commit-dirty=true
