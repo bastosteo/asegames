@@ -6,6 +6,11 @@ name: Instantané de la semaine Airdrop
 on:
   schedule:
     - cron: '3-59/10 * * * *'
+  # GitHub saute souvent les passages programmés : on se cale aussi sur la fin de chaque croupier Loto
+  # (lancé très souvent). L'étape « Déjà à jour ? » arrête tout si l'instantané a moins de 9 min.
+  workflow_run:
+    workflows: ['Croupiers ASE Loto']
+    types: [completed]
   workflow_dispatch: {}
 
 concurrency:
@@ -22,14 +27,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Reprendre le cache précédent
+      - name: Déjà à jour ? / reprendre le cache précédent
+        id: etat
         run: |
           mkdir -p sortie
           if git fetch --depth 1 origin donnees 2>/dev/null; then
+            made=$(git show FETCH_HEAD:instantane/semaine.json 2>/dev/null | jq -r '.made // 0' || echo 0)
+            age=$(( $(date +%s) - ${made:-0} / 1000 ))
+            echo "Instantané actuel : il y a $((age / 60)) min"
+            if [ "$age" -lt 540 ]; then echo "fini=1" >> "$GITHUB_OUTPUT"; exit 0; fi
             git show FETCH_HEAD:instantane/cache.json > sortie/cache.json 2>/dev/null || rm -f sortie/cache.json
           fi
 
       - name: Adresses des contrats du site en ligne
+        if: steps.etat.outputs.fini != '1'
         run: |
           mkdir -p cfg
           for p in loto raffle treasure airdrop; do
@@ -38,9 +49,11 @@ jobs:
           done
 
       - name: Calculer la semaine
+        if: steps.etat.outputs.fini != '1'
         run: node outils/instantane-semaine.mjs cfg sortie
 
       - name: Publier dans la branche donnees
+        if: steps.etat.outputs.fini != '1'
         run: |
           cd sortie
           mkdir -p instantane && mv semaine.json cache.json instantane/
